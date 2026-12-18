@@ -1121,7 +1121,6 @@ body.leitor .fer-vazio{display:none;}
     if(tab==='calendario') datas = datasMes(st.ym);
     else if(tab==='lista' || tab==='painel') datas = st.week ? datasSemana(st.week) : datasMes(st.ym);
     else if(tab==='minha') datas = datasSemana(window.__MSWEEK || mondayDe(st.week || iso(new Date())));
-    else if(tab==='agendamentos'){ agQuer = true; return lastJ; }
     else return lastJ;
     if(window.__PIN_MES){ var m = {}; datas.concat(datasMes(window.__PIN_MES)).forEach(function(x){ m[x]=1; }); datas = Object.keys(m).sort(); }
     lastJ = datas; return datas;
@@ -1142,7 +1141,6 @@ body.leitor .fer-vazio{display:none;}
         out['registros|'+eq+'|'+ch.join(',')] = { col:'registros', q:function(){ var q = fs.collection('registros'); if(eq) q = q.where('equipe','==',eq); return q.where('data','in',ch); } };
       })(datas.slice(i, i+28));
     }
-    if(agQuer && !ehLeitorS(s)) out['agendamentos|'+eq] = { col:'agendamentos', q:function(){ var q = fs.collection('agendamentos'); if(eq) q = q.where('equipe','==',eq); return q; } };
     out['historico|'+eq] = { col:'historico', q:function(){ var q = fs.collection('historico'); if(eq) q = q.where('equipe','==',eq); return q.orderBy(FieldPath.documentId()).limit(eq ? 60 : 100); } };
     out['diasEspeciais'] = { col:'diasEspeciais', q:function(){ return fs.collection('diasEspeciais'); } };
     return out;
@@ -1288,7 +1286,7 @@ body.leitor .fer-vazio{display:none;}
   // ---------- backup: exportar e importar ----------
   function lerTudo(col){ return fs.collection(col).get().then(function(s){ var o = {}; s.docs.forEach(function(d){ o[d.id] = d.data(); }); return o; }); }
   P.exportarBackup = function(){
-    var cols = ['registros','agendamentos','historico','diasEspeciais','equipes','usuarios'];
+    var cols = ['registros','historico','diasEspeciais','equipes','usuarios'];
     return Promise.all(cols.map(lerTudo)).then(function(rs){
       var c = {}; cols.forEach(function(k, i){ c[k] = rs[i]; });
       return { projeto: CFG.projectId, geradoEm: new Date().toISOString(), colecoes: c };
@@ -1297,17 +1295,16 @@ body.leitor .fer-vazio{display:none;}
   P.importarBackup = function(json, opc, prog){
     var destino = opc.equipe, substituir = !!opc.substituir;
     var col = json.colecoes || {};
-    var alvo = { registros:{}, agendamentos:{}, historico:{}, diasEspeciais:{} };
+    var alvo = { registros:{}, historico:{}, diasEspeciais:{} };
     Object.keys(col.registros||{}).forEach(function(id){ var d = Object.assign({}, col.registros[id]); if(!d.equipe) d.equipe = destino; alvo.registros[id] = d; });
-    Object.keys(col.agendamentos||{}).forEach(function(id){ var d = Object.assign({}, col.agendamentos[id]); if(!d.equipe) d.equipe = destino; alvo.agendamentos[id] = d; });
     Object.keys(col.historico||{}).forEach(function(id){ var d = Object.assign({}, col.historico[id]); if(!d.equipe) d.equipe = destino; var nid = /^[0-9a-z]{9}_/.test(id) && id.length > 10 ? id : histId(d) .slice(0,9) + '_' + id; alvo.historico[nid] = d; });
     Object.keys(col.diasEspeciais||{}).forEach(function(id){ alvo.diasEspeciais[id] = Object.assign({}, col.diasEspeciais[id]); });
     var feitos = 0, total = 0, escritas = [], apagar = [];
-    ['registros','agendamentos','historico','diasEspeciais'].forEach(function(c){ Object.keys(alvo[c]).forEach(function(id){ escritas.push([c, id, alvo[c][id]]); }); });
+    ['registros','historico','diasEspeciais'].forEach(function(c){ Object.keys(alvo[c]).forEach(function(id){ escritas.push([c, id, alvo[c][id]]); }); });
     total = escritas.length;
     function exclui(){
       if(!substituir) return Promise.resolve();
-      return Promise.all(['registros','agendamentos','historico'].map(function(c){
+      return Promise.all(['registros','historico'].map(function(c){
         return fs.collection(c).where('equipe','==',destino).get().then(function(s){ s.docs.forEach(function(d){ if(!alvo[c][d.id]) apagar.push(d.ref); }); });
       })).then(function(){ return lotes(apagar, function(b, r){ b.delete(r); }); });
     }
@@ -1321,13 +1318,13 @@ body.leitor .fer-vazio{display:none;}
       }
       return p;
     }).then(function(){
-      return { registros:Object.keys(alvo.registros).length, agendamentos:Object.keys(alvo.agendamentos).length, historico:Object.keys(alvo.historico).length, diasEspeciais:Object.keys(alvo.diasEspeciais).length, apagados:apagar.length };
+      return { registros:Object.keys(alvo.registros).length, historico:Object.keys(alvo.historico).length, diasEspeciais:Object.keys(alvo.diasEspeciais).length, apagados:apagar.length };
     });
   };
   // conferência após a importação: conta os documentos da equipe direto no banco
   P.contar = function(equipe){
     var r = {};
-    return Promise.all(['registros','agendamentos','historico'].map(function(c){
+    return Promise.all(['registros','historico'].map(function(c){
       return fs.collection(c).where('equipe','==',equipe).get().then(function(s){ r[c] = s.size; });
     })).then(function(){ return fs.collection('diasEspeciais').get(); }).then(function(s){ r.diasEspeciais = s.size; return r; });
   };
@@ -1362,7 +1359,7 @@ body.leitor .fer-vazio{display:none;}
     <button data-tab="calendario">Calendário</button>
     <button data-tab="minha" id="tabMinha" style="display:none">Minha semana</button>
     <button data-tab="painel">Painel</button>
-    <button data-tab="agendamentos">Agendamentos <span class="tabcount" id="cntAgendamentos"></span></button>
+    <span class="tabcount" id="cntAgendamentos" style="display:none"></span>
     <button data-tab="historico">Histórico <span class="tabcount" id="cntHistorico"></span></button>
     <button data-tab="acessos" id="tabAcessos" style="display:none">Acessos <span class="tabcount" id="cntPend"></span></button>
     <button data-tab="equipes" id="tabEquipes" style="display:none">Equipes</button>
@@ -1389,7 +1386,7 @@ body.leitor .fer-vazio{display:none;}
   <div class="banner warn" id="dbWarn" style="display:none;"></div>
   <div class="tabpanel active" id="tab-agenda"></div>
   <div class="tabpanel" id="tab-painel"></div>
-  <div class="tabpanel" id="tab-agendamentos"></div>
+  <div class="tabpanel" id="tab-agendamentos" style="display:none"></div>
   <div class="tabpanel" id="tab-historico"></div>
   <div class="tabpanel" id="tab-minha"></div>
   <div class="tabpanel" id="tab-acessos"></div>
@@ -1723,6 +1720,7 @@ function filteredAgendamentos(){
 }
 
 function render(){
+  if(state.tab==='agendamentos') state.tab='lista';
   document.querySelectorAll('#tabSeg button').forEach(b=>b.classList.toggle('active', b.dataset.tab===state.tab));
   document.getElementById('tab-agenda').classList.toggle('active', state.tab==='lista' || state.tab==='calendario');
   document.getElementById('tab-painel').classList.toggle('active', state.tab==='painel');
@@ -4003,9 +4001,8 @@ init();
     }
     $('tabAcessos').style.display = ehAdmin() ? '' : 'none';
     $('tabEquipes').style.display = ehAdmin() ? '' : 'none';
-    var tAg=document.querySelector('#tabSeg button[data-tab="agendamentos"]'); if(tAg) tAg.style.display = ehLeitor() ? 'none' : '';
     document.body.classList.toggle('leitor', ehLeitor());
-    if(((state.tab==='acessos'||state.tab==='equipes') && !ehAdmin()) || (state.tab==='agendamentos' && ehLeitor())) state.tab='lista';
+    if(((state.tab==='acessos'||state.tab==='equipes') && !ehAdmin()) ) state.tab='lista';
     $('tabMinha').style.display = meuProf() ? '' : 'none';
     if(!ok){ return; }
     $('ucAv').textContent = inicial(s.nome); $('ucNome').textContent = primeiroNome(s.nome);
@@ -4405,8 +4402,8 @@ init();
     var h='<div class="acc-sec"><h3 class="sec-t">Dados e backup</h3><p class="sec-s">Cópia de segurança dos dados e carga da eMulti 5 vinda do sistema antigo. Faça o backup toda semana.</p>';
     var falta=faltamPadrao();
     if(falta.length) h+='<div class="bk-box"><p><b>Equipes ainda não cadastradas:</b> '+falta.map(function(k){ return EQUIPES_PADRAO[k].nome; }).join(', ')+'. Carregue a lista padrão (territórios e profissionais da planilha de preceptoria) uma vez.</p><div class="acc-add"><button class="btn-sm pri" type="button" data-eact="eqpadrao">Carregar equipes padrão</button></div></div>';
-    h+='<div class="bk-box"><p><b>Baixar backup completo.</b> Gera um arquivo com todos os lançamentos, agendamentos, histórico, feriados, equipes e contas (sem senhas). Contém dados de pacientes: guarde com cuidado.</p><div class="acc-add"><button class="btn-sm pri" type="button" data-eact="exportar"'+(bk.ocupado?' disabled':'')+'>Baixar backup</button></div></div>';
-    h+='<div class="bk-box"><p><b>Importar backup.</b> Escolha o arquivo de backup do sistema antigo (ou deste sistema). Os lançamentos, agendamentos, histórico e feriados entram marcados com a equipe escolhida.</p>'
+    h+='<div class="bk-box"><p><b>Baixar backup completo.</b> Gera um arquivo com todos os lançamentos, histórico, feriados, equipes e contas (sem senhas). Guarde com cuidado.</p><div class="acc-add"><button class="btn-sm pri" type="button" data-eact="exportar"'+(bk.ocupado?' disabled':'')+'>Baixar backup</button></div></div>';
+    h+='<div class="bk-box"><p><b>Importar backup.</b> Escolha o arquivo de backup do sistema antigo (ou deste sistema). Os lançamentos, histórico e feriados entram marcados com a equipe escolhida.</p>'
       +'<div class="acc-add"><input type="file" id="bkFile" accept=".json,application/json"></div>'
       +(bk.arq?'<p>Arquivo: <b>'+esc(bk.nome)+'</b><br>'+esc(bk.resumo)+'</p>':'')
       +'<div class="acc-add"><select id="bkEq" aria-label="Equipe de destino">'+ordEq().map(function(k){ return '<option value="'+k+'"'+(k===bk.eq?' selected':'')+'>'+esc(st.equipes[k].nome)+'</option>'; }).join('')+'</select></div>'
@@ -4426,9 +4423,9 @@ init();
       var rd=new FileReader(); rd.onload=function(){
         try{
           var j=JSON.parse(rd.result), c=j.colecoes||{};
-          if(!c.registros && !c.agendamentos) throw new Error('formato');
+          if(!c.registros) throw new Error('formato');
           bk.arq=j; bk.nome=f.name; bk.confirmar=false; bk.msg=''; bk.erro=false;
-          bk.resumo=Object.keys(c.registros||{}).length+' lançamentos, '+Object.keys(c.agendamentos||{}).length+' agendamentos, '+Object.keys(c.historico||{}).length+' alterações no histórico, '+Object.keys(c.diasEspeciais||{}).length+' feriado(s). Gerado em '+(j.geradoEm||'data desconhecida')+'.';
+          bk.resumo=Object.keys(c.registros||{}).length+' lançamentos, '+Object.keys(c.historico||{}).length+' alterações no histórico, '+Object.keys(c.diasEspeciais||{}).length+' feriado(s). Gerado em '+(j.geradoEm||'data desconhecida')+'.';
         }catch(e){ bk.arq=null; bk.msg='Esse arquivo não parece um backup da agenda.'; bk.erro=true; }
         render();
       }; rd.readAsText(f);
@@ -4442,7 +4439,7 @@ init();
     if(s.dataset.mvt!==undefined){
       var to=s.value; if(!to) return; var e=st.equipes[eqSel], t=e.territorios[+s.dataset.mvt];
       e.territorios=e.territorios.filter(function(x){return x!==t;}); st.equipes[to].territorios.push(t);
-      Promise.all([P.trocarCampo('registros',[['territorio',t]],'equipe',to),P.trocarCampo('agendamentos',[['unidade',t]],'equipe',to)]).then(function(r){ showToast(t+' agora é da '+st.equipes[to].nome+', com '+r[0]+' lançamento'+(r[0]===1?'':'s')+'.'); }, function(){ showToast('Não consegui mover os lançamentos de '+t+'. Tente de novo.'); });
+      Promise.all([P.trocarCampo('registros',[['territorio',t]],'equipe',to),Promise.resolve(0)]).then(function(r){ showToast(t+' agora é da '+st.equipes[to].nome+', com '+r[0]+' lançamento'+(r[0]===1?'':'s')+'.'); }, function(){ showToast('Não consegui mover os lançamentos de '+t+'. Tente de novo.'); });
       e.profissionais.forEach(function(p){ var r=restr(p).filter(function(x){return x!==t;}); if(restr(p).length && !r.length){ p.length=3; } else if(restr(p).length){ p[3]=r.length===1?r[0]:r; } });
       marcaEditado(e); marcaEditado(st.equipes[to]); refaz();
     }
@@ -4452,7 +4449,7 @@ init();
     if(act==='eqpadrao'){ faltamPadrao().forEach(function(k){ var d=JSON.parse(JSON.stringify(EQUIPES_PADRAO[k])); st.equipes[k]=d; }); showToast('Equipes carregadas.'); refaz(); return; }
     if(act==='exportar'){
       bk.ocupado=true; bk.msg='Gerando o backup...'; bk.erro=false; render();
-      P.exportarBackup().then(function(j){ var d=new Date(); baixarJson(j,'backup_agenda_emulti_'+d.getFullYear()+'-'+pad2(d.getMonth()+1)+'-'+pad2(d.getDate())+'.json'); bk.ocupado=false; var c=j.colecoes; bk.msg='Backup baixado: '+Object.keys(c.registros).length+' lançamentos, '+Object.keys(c.agendamentos).length+' agendamentos, '+Object.keys(c.historico).length+' alterações no histórico. Guarde o arquivo em local seguro.'; render(); }, function(er){ bk.ocupado=false; bk.msg='Não foi possível gerar o backup ('+((er&&er.code)||'erro')+').'; bk.erro=true; render(); });
+      P.exportarBackup().then(function(j){ var d=new Date(); baixarJson(j,'backup_agenda_emulti_'+d.getFullYear()+'-'+pad2(d.getMonth()+1)+'-'+pad2(d.getDate())+'.json'); bk.ocupado=false; var c=j.colecoes; bk.msg='Backup baixado: '+Object.keys(c.registros).length+' lançamentos, '+Object.keys(c.historico).length+' alterações no histórico. Guarde o arquivo em local seguro.'; render(); }, function(er){ bk.ocupado=false; bk.msg='Não foi possível gerar o backup ('+((er&&er.code)||'erro')+').'; bk.erro=true; render(); });
       return;
     }
     if(act==='importar'){
@@ -4461,7 +4458,7 @@ init();
       bk.ocupado=true; bk.confirmar=false; bk.msg='Importando... 0%'; bk.erro=false; render();
       var dest=bk.eq;
       P.importarBackup(bk.arq,{equipe:dest,substituir:bk.subst},function(f,t){ bk.msg='Importando... '+Math.round(100*f/t)+'%'; var m=$('tab-equipes').querySelector('.bk-msg'); if(m) m.textContent=bk.msg; }).then(function(r){
-        return P.contar(dest).then(function(c){ bk.ocupado=false; bk.msg='Importação concluída. No arquivo: '+r.registros+' lançamentos, '+r.agendamentos+' agendamentos, '+r.historico+' histórico, '+r.diasEspeciais+' feriado(s)'+(r.apagados?'; apagados '+r.apagados+' que não estavam no arquivo':'')+'. Conferência no banco agora ('+(st.equipes[dest]||{}).nome+'): '+c.registros+' lançamentos, '+c.agendamentos+' agendamentos, '+c.historico+' histórico, '+c.diasEspeciais+' feriado(s).'; bk.erro=false; render(); });
+        return P.contar(dest).then(function(c){ bk.ocupado=false; bk.msg='Importação concluída. No arquivo: '+r.registros+' lançamentos, '+r.historico+' histórico, '+r.diasEspeciais+' feriado(s)'+(r.apagados?'; apagados '+r.apagados+' que não estavam no arquivo':'')+'. Conferência no banco agora ('+(st.equipes[dest]||{}).nome+'): '+c.registros+' lançamentos, '+c.historico+' histórico, '+c.diasEspeciais+' feriado(s).'; bk.erro=false; render(); });
       }, function(er){ bk.ocupado=false; bk.msg='A importação parou ('+((er&&er.code)||'erro')+'). Nada foi apagado de forma parcial; pode tentar de novo, o arquivo é reaplicado sem duplicar.'; bk.erro=true; render(); });
       return;
     }
@@ -4494,7 +4491,7 @@ init();
       if(nw!==old){
         e.territorios[i]=nw;
         var qeq=eqSel;
-        Promise.all([P.trocarCampo('registros',[['equipe',qeq],['territorio',old]],'territorio',nw),P.trocarCampo('agendamentos',[['equipe',qeq],['unidade',old]],'unidade',nw)]).then(function(r){ showToast('Território renomeado, com '+r[0]+' lançamento'+(r[0]===1?'':'s')+'.'); }, function(){ showToast('Não consegui atualizar os lançamentos de '+old+'. Tente de novo.'); });
+        Promise.all([P.trocarCampo('registros',[['equipe',qeq],['territorio',old]],'territorio',nw),Promise.resolve(0)]).then(function(r){ showToast('Território renomeado, com '+r[0]+' lançamento'+(r[0]===1?'':'s')+'.'); }, function(){ showToast('Não consegui atualizar os lançamentos de '+old+'. Tente de novo.'); });
         Object.keys(st.equipes).forEach(function(k){ st.equipes[k].profissionais.forEach(function(p){ var rs=restr(p); if(rs.indexOf(old)>=0){ rs=rs.map(function(x){return x===old?nw:x;}); p[3]=rs.length===1?rs[0]:rs; } }); });
         if(TERR_COLOR[old]){ TERR_COLOR[nw]=TERR_COLOR[old]; }
         marcaEditado(e);
@@ -4505,7 +4502,7 @@ init();
       var t2=e.territorios[i];
       if(b.dataset.ok!=='1'){
         b.disabled=true;
-        Promise.all([P.existe('registros',[['equipe',eqSel],['territorio',t2]]),P.existe('agendamentos',[['equipe',eqSel],['unidade',t2]])]).then(function(r){
+        Promise.all([P.existe('registros',[['equipe',eqSel],['territorio',t2]]),Promise.resolve(false)]).then(function(r){
           b.disabled=false;
           if(r[0]||r[1]){ showToast('Há lançamentos em '+t2+'. Mova o território para outra equipe em vez de remover.'); return; }
           b.dataset.ok='1'; b.textContent='Confirmar remoção';
@@ -4545,7 +4542,7 @@ init();
       var so=[].map.call(document.querySelectorAll('#tab-equipes input[data-so]:checked'),function(c){return c.dataset.so;});
       if(nw2!==old2){
         var qe=eqSel;
-        Promise.all([P.trocarCampo('registros',[['equipe',qe],['profissional',old2]],'profissional',nw2),P.trocarCampo('agendamentos',[['equipe',qe],['profissional',old2]],'profissional',nw2),P.trocarCampo('agendamentos',[['equipe',qe],['profissionalAtendimento',old2]],'profissionalAtendimento',nw2)]).then(function(r){ showToast('Nome atualizado em '+(r[0]+r[1]+r[2])+' lançamentos.'); }, function(){ showToast('Não consegui atualizar o nome nos lançamentos. Tente de novo.'); });
+        Promise.all([P.trocarCampo('registros',[['equipe',qe],['profissional',old2]],'profissional',nw2),Promise.resolve(0),Promise.resolve(0)]).then(function(r){ showToast('Nome atualizado em '+(r[0]+r[1]+r[2])+' lançamentos.'); }, function(){ showToast('Não consegui atualizar o nome nos lançamentos. Tente de novo.'); });
         Object.keys(st.usuarios).forEach(function(k){ var u=st.usuarios[k]; if(u.equipe===eqSel && u.profissional===old2) u.profissional=nw2; if(u.equipePedida===eqSel && u.profissionalPedido===old2) u.profissionalPedido=nw2; });
       }
       var novo=[nw2,nuc2,pap]; if(so.length) novo.push(so.length===1?so[0]:so);
