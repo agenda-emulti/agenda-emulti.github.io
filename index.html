@@ -1263,7 +1263,7 @@ body.leitor .fer-vazio{display:none;}
         if(col === 'historico'){ var id = histId(d); return fs.collection(col).doc(id).set(d).then(function(){ return { id:id }; }); }
         return fs.collection(col).add(d).then(function(ref){ return { id:ref.id }; });
       },
-      doc: function(id){ return docRef(col, id || fs.collection(col).doc().id); }
+      doc: function(id){ return docRef(col, id || (col === 'historico' ? histId({}) : fs.collection(col).doc().id)); }
     };
   }
   var mockDb = { collection: function(col){ return collRef(col); }, doc: function(path){ var p = String(path).split('/'); return docRef(p[0], p[1]); } };
