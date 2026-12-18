@@ -131,6 +131,15 @@
   .chip.active{background:var(--navy);color:var(--navy-ink);border-color:var(--navy);}
   .filtro-mes{display:flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--surface2);
     border-radius:7px;padding:0 9px;height:32px;flex-shrink:0;color:var(--muted);}
+  .rs-wrap{overflow-x:auto;}
+  .rs-table{width:100%;border-collapse:collapse;font-size:13px;}
+  .rs-table td{padding:8px 14px;border-top:1px solid var(--line);vertical-align:middle;}
+  .rs-table tr:first-child td{border-top:none;}
+  .rs-quem{font-weight:700;}
+  .rs-tag{display:inline-block;padding:2px 9px;border-radius:999px;background:rgba(141,148,156,.18);font-size:11.5px;font-weight:700;white-space:nowrap;}
+  .rs-quando,.rs-dias{white-space:nowrap;}
+  .rs-nota{color:var(--muted);font-size:11.5px;}
+  @media (max-width:640px){ .rs-table td{padding:7px 10px;} .rs-table tr{display:grid;grid-template-columns:1fr auto;gap:2px 8px;padding:7px 10px;border-top:1px solid var(--line);} .rs-table td{padding:0;border:none;} .rs-quem{grid-column:1/2;} .rs-tipo{grid-column:2/3;justify-self:end;} .rs-quando{grid-column:1/2;} .rs-dias{grid-column:2/3;justify-self:end;} }
   .filtro-chip{font:inherit;font-size:12px;font-weight:700;cursor:pointer;}
   .filtro-chip[aria-pressed="true"]{background:var(--navy);color:var(--navy-ink);border-color:var(--navy);}
   .filtro-mes select{border:none;background:none;color:var(--ink);font-size:12px;font-weight:700;font-family:inherit;cursor:pointer;}
@@ -1787,7 +1796,7 @@ function weekLabel(monISO){ const mon=new Date(monISO+'T00:00:00'); const fri=ne
   const f=(d)=>pad2(d.getDate())+'/'+pad2(d.getMonth()+1); return f(mon)+' a '+f(fri); }
 
 // ---------- estado ----------
-let state = { tab:'lista', ym: ymOf(todayISO()), week: mondayOf(todayISO()), q:'', suspeitos:false, ausentes:false };
+let state = { tab:'lista', ym: ymOf(todayISO()), week: mondayOf(todayISO()), q:'', suspeitos:false, ausentes:false, ausDetalhe:false };
 let ROWS = [];        // registros vindos do banco: {id, data, turno, territorio, profissional, atividade, obs, criadoEm}
 let AGENDAMENTOS = []; // agendamentos de demanda de paciente: {id, data, horario, nome, nascimento, cpf, telefone, demanda, unidade, acs, profissional, criadoEm}
 let agendamentosError = null;
@@ -1839,10 +1848,46 @@ function passaBuscaRegistro(r){
 }
 // "Equipe completa" lançada em atividade que normalmente tem dono (atendimento, visita, grupos...): provável nome esquecido
 function ehEquipeSuspeita(r){ return !r.profissional && !ATIV_EQUIPE_OK.includes(r.atividade); }
+// Resumo das ausências do mês: junta dias úteis seguidos (fim de semana e feriado não quebram o período)
+// da mesma pessoa e do mesmo tipo numa linha só ("de 05/01 a 19/01").
+function periodosAusencia(){
+  const rows = ROWS.filter(r => ehAusencia(r) && ymOf(r.data)===state.ym && passaBuscaRegistro(r));
+  const grupos = {};
+  rows.forEach(r => { const k = r.profissional+'\u0001'+r.atividade; (grupos[k] = grupos[k] || {prof:r.profissional, tipo:r.atividade, dias:{}}); (grupos[k].dias[r.data] = grupos[k].dias[r.data] || {})[r.turno] = true; });
+  const proximoUtil = iso => { let d = new Date(iso+'T12:00:00'); for(let g=0; g<20; g++){ d.setDate(d.getDate()+1); const dow = d.getDay(); const i = d.getFullYear()+'-'+pad2(d.getMonth()+1)+'-'+pad2(d.getDate()); if(dow!==0 && dow!==6 && !infoDia(i)) return i; } return ''; };
+  const out = [];
+  Object.keys(grupos).forEach(k => {
+    const g = grupos[k], datas = Object.keys(g.dias).sort();
+    let atual = null;
+    datas.forEach(dt => {
+      if(atual && proximoUtil(atual.fim) === dt){ atual.fim = dt; atual.datas.push(dt); }
+      else { atual = {prof:g.prof, tipo:g.tipo, ini:dt, fim:dt, datas:[dt], dias:g.dias}; out.push(atual); }
+    });
+  });
+  out.forEach(p => {
+    const sets = p.datas.map(d => Object.keys(p.dias[d]).sort().join('+'));
+    const todos = sets.every(x => x==='Manhã+Tarde');
+    const mesmo = sets.every(x => x===sets[0]);
+    p.turnoNota = todos ? '' : (mesmo ? 'só ' + (sets[0]==='Manhã' ? 'manhã' : 'tarde') : 'alguns turnos parciais');
+  });
+  out.sort((a,b) => a.ini.localeCompare(b.ini) || a.prof.localeCompare(b.prof,'pt-BR'));
+  return out;
+}
+function resumoAusenciasHtml(){
+  const per = periodosAusencia();
+  if(!per.length) return '';
+  const dm = iso => iso.slice(8,10)+'/'+iso.slice(5,7);
+  const linhas = per.map(p => {
+    const quando = p.ini===p.fim ? dm(p.ini) : 'de '+dm(p.ini)+' a '+dm(p.fim);
+    const n = p.datas.length;
+    return `<tr><td class="rs-quem">${escHtml(p.prof)}</td><td class="rs-tipo"><span class="rs-tag">${escHtml(p.tipo)}</span></td><td class="rs-quando">${quando}</td><td class="rs-dias">${n} dia${n===1?'':'s'}${p.turnoNota ? ' <span class="rs-nota">(' + p.turnoNota + ')</span>' : ''}</td></tr>`;
+  }).join('');
+  return `<div class="terr-card rs-card"><div class="terr-head" style="border-left-color:#8d949c"><span>Resumo das ausências</span><span style="margin-left:auto;font-weight:600;font-size:11.5px;color:var(--muted)">${monthLabel(state.ym)} · ${per.length} período${per.length===1?'':'s'}</span></div><div class="rs-wrap"><table class="rs-table"><tbody>${linhas}</tbody></table></div></div>`;
+}
 function barraAusentesHtml(){
   if(!state.ausentes) return '';
   const total = ROWS.filter(r => ymOf(r.data)===state.ym && ehAusencia(r)).length;
-  return `<div class="fer-faixa" style="background:rgba(141,148,156,.14);border-color:rgba(141,148,156,.55)"><span class="t">Mostrando só ausências de ${monthLabel(state.ym)} (${total} lançamento${total===1?'':'s'}).</span><button type="button" class="ausentes-btn">Voltar para todos os registros</button></div>`;
+  return `<div class="fer-faixa" style="background:rgba(141,148,156,.14);border-color:rgba(141,148,156,.55)"><span class="t">Mostrando só ausências de ${monthLabel(state.ym)} (${total} lançamento${total===1?'':'s'}).</span><span style="margin-left:auto;display:inline-flex;gap:14px;flex-wrap:wrap"><button type="button" class="ausentes-det-btn" style="margin-left:0">${state.ausDetalhe ? 'Esconder o dia a dia' : 'Ver o dia a dia (para editar)'}</button><button type="button" class="ausentes-btn" style="margin-left:0">Voltar para todos os registros</button></span></div>`;
 }
 function barraSuspeitosHtml(){
   const total = ROWS.filter(r => ymOf(r.data)===state.ym && ehEquipeSuspeita(r)).length;
@@ -1907,7 +1952,7 @@ function render(){
     ab.setAttribute('aria-pressed', state.ausentes ? 'true' : 'false');
     const nAus = ROWS.filter(r => ymOf(r.data)===state.ym && ehAusencia(r)).length;
     document.getElementById('ausFiltroTxt').textContent = 'Só ausentes' + (nAus ? ' (' + nAus + ')' : '');
-    ab.onclick = () => { state.ausentes = !state.ausentes; if(state.ausentes) state.week = null; render(); }; }
+    ab.onclick = () => { state.ausentes = !state.ausentes; state.ausDetalhe = false; if(state.ausentes) state.week = null; render(); }; }
   document.getElementById('q').placeholder = ehAgendamentos ? 'Buscar por nome, CPF, telefone ou demanda…' : (ehHistorico ? 'Buscar por quem alterou, justificativa, território…' : 'Buscar profissional, núcleo ou atividade…');
   document.getElementById('addBtn').textContent = ehAgendamentos ? '+ Novo agendamento' : '+ Novo registro';
   document.getElementById('addBtn').style.display = ehHistorico ? 'none' : '';
@@ -2027,11 +2072,12 @@ function renderAgenda(){
   const faixa = faixaFeriadosHtml() + barraSuspeitosHtml() + barraAusentesHtml();
   const ligarFaixa = () => {
     const b = target.querySelector('.marcar-dia-btn'); if(b) b.onclick = () => abrirMarcarDia('');
+    const ad = target.querySelector('.ausentes-det-btn'); if(ad) ad.onclick = () => { state.ausDetalhe = !state.ausDetalhe; render(); };
     const ab = target.querySelector('.ausentes-btn'); if(ab) ab.onclick = () => { state.ausentes = false; render(); };
     const sb = target.querySelector('.suspeitos-btn'); if(sb) sb.onclick = () => { state.suspeitos = !state.suspeitos; if(state.suspeitos) state.week = null; render(); };
   };
   if(rows.length===0){
-    target.innerHTML = faixa + `<div class="empty-hero">
+    target.innerHTML = faixa + resumoAusenciasHtml() + `<div class="empty-hero">
       <div class="big">${state.ausentes ? 'Ninguém ausente neste período' : (state.suspeitos ? 'Nenhum registro suspeito neste mês' : 'Nenhum registro nessa semana ainda')}</div>
       <div class="small">${state.ausentes ? 'Não há folga, férias, rodízio externo ou atestado lançados. Escolha "Todas as semanas" para ver o mês inteiro.' : (state.suspeitos ? 'Todas as atividades de "Equipe completa" deste mês são coletivas.' : 'Use "+ Novo registro" para lançar o primeiro turno.')}</div>
     </div>`;
@@ -2047,8 +2093,9 @@ function renderAgenda(){
     byTerr[T][r.data][r.turno][r.atividade] = byTerr[T][r.data][r.turno][r.atividade] || [];
     byTerr[T][r.data][r.turno][r.atividade].push(r);
   });
-  const order = (byTerr[AUS_ROTULO] ? [AUS_ROTULO] : []).concat(TERRITORIOS.filter(t=>byTerr[t]));
-  let html = faixa;
+  let order = (byTerr[AUS_ROTULO] ? [AUS_ROTULO] : []).concat(TERRITORIOS.filter(t=>byTerr[t]));
+  if(state.ausentes && !state.ausDetalhe) order = []; // "Só ausentes": só o resumo; o dia a dia (com editar/remover) abre pelo botão da faixa
+  let html = faixa + resumoAusenciasHtml();
   order.forEach(terr=>{
     const color = TERR_COLOR[terr] || '#ccc';
     const dates = Object.keys(byTerr[terr]).sort();
