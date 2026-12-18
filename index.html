@@ -1236,6 +1236,7 @@ body.leitor .fer-vazio{display:none;}
     Object.keys(d).forEach(function(k){ if(d[k] === undefined) delete d[k]; });
     if(col !== 'diasEspeciais' && !d.equipe){ d.equipe = equipeDe(d) || (col==='historico' ? 'geral' : null); if(!d.equipe) return null; }
     if(col === 'registros' && sess() && !d.lancadoPor) d.lancadoPor = sess().nome;
+    if(col === 'historico' && sessId){ d.autorUid = sessId; d.criadoEmTs = FB.firestore.FieldValue.serverTimestamp(); }
     return d;
   }
   function histId(d){
@@ -1903,23 +1904,23 @@ function renderAgenda(){
             const dotColor = NUCLEO_COLOR[info.nuc] || '#999';
             const papelAbbr = info.papel==='Preceptor(a)' ? 'Prec.' : 'Res.';
             const nucAbbr = info.nuc ? ` · ${info.nuc} (${papelAbbr})` : '';
-            profHtml = `<span class="pessoa"><span class="nuc" style="background:${dotColor}"></span><b>${key}</b>${nucAbbr}</span>`;
+            profHtml = `<span class="pessoa"><span class="nuc" style="background:${dotColor}"></span><b>${escHtml(key)}</b>${escHtml(nucAbbr)}</span>`;
           }
           const ativChips = entries.map(({ativ, r})=>{
             const title = tituloChip(r);
-            const vg = (r.vagas!=null && r.vagas!=='') ? `<span class="vagas-badge" title="Vagas para agendamento de pacientes">${r.vagas} vaga${Number(r.vagas)===1?'':'s'}</span>` : '';
-            return `<span class="ativ-chip"${title}>${ativ}${vg}<span class="edit" data-id="${r.id}" title="Editar">✎</span><span class="rm" data-id="${r.id}" title="Remover">✕</span></span>`;
+            const vg = (r.vagas!=null && r.vagas!=='') ? `<span class="vagas-badge" title="Vagas para agendamento de pacientes">${escHtml(r.vagas)} vaga${Number(r.vagas)===1?'':'s'}</span>` : '';
+            return `<span class="ativ-chip"${title}>${escHtml(ativ)}${vg}<span class="edit" data-id="${escHtml(r.id)}" title="Editar">✎</span><span class="rm" data-id="${escHtml(r.id)}" title="Remover">✕</span></span>`;
           }).join('');
           const ativChipsFull = ativChips + grupoAcoesHtml(entries.map(e=>e.r));
           const _fer = infoDia(dataISO);
           const _ferTag = _fer ? `<span class="fer-mini ${_fer.tipo}" title="${escHtml(_fer.nome||'')}">${_fer.tipo==='facultativo'?'Facult.':'Feriado'}</span>` : '';
-          bodyRows += `<tr><td class="dia">${fmtDia(dataISO)}${_ferTag}</td><td class="turno">${turno}</td><td>${profHtml}</td><td>${ativChipsFull}</td></tr>`;
+          bodyRows += `<tr><td class="dia">${fmtDia(dataISO)}${_ferTag}</td><td class="turno">${escHtml(turno)}</td><td>${profHtml}</td><td>${ativChipsFull}</td></tr>`;
         });
       });
     });
     html += `<div class="terr-card">
-      <div class="terr-head" style="border-left-color:${color}"><span>${terr}</span><span class="count">${n} lançamento${n===1?'':'s'}</span>
-        <button class="pdfbtn" data-pdfterr="${terr.replace(/"/g,'&quot;')}" title="Gerar PDF da agenda de ${terr} em ${monthLabel(state.ym)}"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M4 1.5h5.5L12.5 4.5V14a.5.5 0 0 1-.5.5H4a.5.5 0 0 1-.5-.5V2a.5.5 0 0 1 .5-.5Z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><path d="M9.5 1.5V4a.5.5 0 0 0 .5.5h2.5" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><path d="M5.5 8.2h5M5.5 10.6h3.2" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>PDF do mês</button>
+      <div class="terr-head" style="border-left-color:${color}"><span>${escHtml(terr)}</span><span class="count">${n} lançamento${n===1?'':'s'}</span>
+        <button class="pdfbtn" data-pdfterr="${escHtml(terr)}" title="Gerar PDF da agenda de ${escHtml(terr)} em ${monthLabel(state.ym)}"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M4 1.5h5.5L12.5 4.5V14a.5.5 0 0 1-.5.5H4a.5.5 0 0 1-.5-.5V2a.5.5 0 0 1 .5-.5Z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><path d="M9.5 1.5V4a.5.5 0 0 0 .5.5h2.5" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><path d="M5.5 8.2h5M5.5 10.6h3.2" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>PDF do mês</button>
       </div>
       <table class="compact"><thead><tr><th>Dia</th><th>Turno</th><th>Profissional</th><th>Atividades</th></tr></thead><tbody>${bodyRows}</tbody></table>
     </div>`;
@@ -2004,7 +2005,7 @@ function renderAgendaCalendario(){
     let pillsHtml = terrs.slice(0, maxPills).map(t=>{
       const color = TERR_COLOR[t] || '#ccc';
       const n = porTerr[t].length;
-      return `<span class="cal-pill" style="border-left-color:${color}">${t}${n>1?` · ${n}`:''}</span>`;
+      return `<span class="cal-pill" style="border-left-color:${color}">${escHtml(t)}${n>1?` · ${n}`:''}</span>`;
     }).join('');
     if(terrs.length > maxPills) pillsHtml += `<span class="cal-more">+${terrs.length-maxPills} mais</span>`;
     const classes = ['cal-cell'];
@@ -2080,7 +2081,7 @@ function openCalDay(iso){
     Object.keys(byTerr).sort().forEach(terr=>{
       const color = TERR_COLOR[terr] || '#ccc';
       html += `<div class="cal-day-terr">
-        <div class="cal-day-terr-head" style="border-left-color:${color}">${terr}</div>
+        <div class="cal-day-terr-head" style="border-left-color:${color}">${escHtml(terr)}</div>
         <table class="compact"><thead><tr><th>Turno</th><th>Profissional</th><th>Atividades</th></tr></thead><tbody>`;
       // mesmo agrupamento por profissional da Lista: uma linha por pessoa/turno, com
       // todas as atividades dela naquele turno juntas (em vez de uma linha por atividade)
@@ -2110,14 +2111,14 @@ function openCalDay(iso){
             const dotColor = NUCLEO_COLOR[info.nuc] || '#999';
             const papelAbbr = info.papel==='Preceptor(a)' ? 'Prec.' : 'Res.';
             const nucAbbr = info.nuc ? ` · ${info.nuc} (${papelAbbr})` : '';
-            profHtml = `<span class="pessoa"><span class="nuc" style="background:${dotColor}"></span><b>${key}</b>${nucAbbr}</span>`;
+            profHtml = `<span class="pessoa"><span class="nuc" style="background:${dotColor}"></span><b>${escHtml(key)}</b>${escHtml(nucAbbr)}</span>`;
           }
           const ativChips = entries.map(r=>{
             const title = tituloChip(r);
-            const vg = (r.vagas!=null && r.vagas!=='') ? `<span class="vagas-badge" title="Vagas para agendamento de pacientes">${r.vagas} vaga${Number(r.vagas)===1?'':'s'}</span>` : '';
-            return `<span class="ativ-chip"${title}>${r.atividade}${vg}<span class="edit" data-id="${r.id}" title="Editar">✎</span><span class="rm" data-id="${r.id}" title="Remover">✕</span></span>`;
+            const vg = (r.vagas!=null && r.vagas!=='') ? `<span class="vagas-badge" title="Vagas para agendamento de pacientes">${escHtml(r.vagas)} vaga${Number(r.vagas)===1?'':'s'}</span>` : '';
+            return `<span class="ativ-chip"${title}>${escHtml(r.atividade)}${vg}<span class="edit" data-id="${escHtml(r.id)}" title="Editar">✎</span><span class="rm" data-id="${escHtml(r.id)}" title="Remover">✕</span></span>`;
           }).join('') + grupoAcoesHtml(entries);
-          html += `<tr><td class="turno">${turno}</td><td>${profHtml}</td><td>${ativChips}</td></tr>`;
+          html += `<tr><td class="turno">${escHtml(turno)}</td><td>${profHtml}</td><td>${ativChips}</td></tr>`;
         });
       });
       html += `</tbody></table></div>`;
@@ -2165,10 +2166,10 @@ function pdfCardHtml(porData, dataISO, turnosVisiveis){
     const entradas = porData[dataISO][turno];
     const cls = turno==='Manhã' ? 'm' : 't';
     if(!entradas || entradas.length===0){
-      body += `<div class="pdf-box ${cls} e"><div class="pdf-turno-lbl">${turno}</div><div class="pdf-vazio">Sem lançamento</div></div>`;
+      body += `<div class="pdf-box ${cls} e"><div class="pdf-turno-lbl">${escHtml(turno)}</div><div class="pdf-vazio">Sem lançamento</div></div>`;
       return;
     }
-    let inner = `<div class="pdf-turno-lbl">${turno}</div>`;
+    let inner = `<div class="pdf-turno-lbl">${escHtml(turno)}</div>`;
     // agrupar por profissional: as atividades dele(a) naquele turno aparecem juntas,
     // com o nome da pessoa uma única vez acima da lista de atividades
     const porProf = {}; const ordemProf = [];
@@ -2189,12 +2190,12 @@ function pdfCardHtml(porData, dataISO, turnosVisiveis){
         const titulo = NUCLEO_TITULO[info.nuc] || info.nuc || '';
         const papelCurto = (info.papel||'').replace('(a)','').trim();
         const papelHtml = papelCurto==='Preceptor' ? '<b>Preceptor</b>' : papelCurto;
-        const tituloLabel = titulo ? `${titulo}${papelHtml?` (${papelHtml})`:''}` : key;
-        personHtml = `<div class="pdf-person"><div class="pdf-titulo">${tituloLabel}</div><div class="pdf-nome">${key}</div></div>`;
+        const tituloLabel = titulo ? `${escHtml(titulo)}${papelHtml?` (${papelHtml})`:''}` : escHtml(key);
+        personHtml = `<div class="pdf-person"><div class="pdf-titulo">${tituloLabel}</div><div class="pdf-nome">${escHtml(key)}</div></div>`;
       }
       // atividades da mesma pessoa juntas numa linha só (em vez de uma linha pra cada),
       // pra não deixar o card alto demais quando alguém faz várias coisas no turno
-      const ativsHtml = `<div class="pdf-atividade">${ativsUnicas.join(' • ')}</div>`;
+      const ativsHtml = `<div class="pdf-atividade">${ativsUnicas.map(escHtml).join(' • ')}</div>`;
       inner += `<div class="pdf-group">${personHtml}${ativsHtml}</div>`;
     });
     body += `<div class="pdf-box ${cls}">${inner}</div>`;
@@ -2250,7 +2251,7 @@ function montarPaginasPdfTerritorio(terr, rowsMes, logosHtml, sandbox){
         <div><div class="mesano">${monthLabel(state.ym)}</div><div class="sub">Agenda equipe multiprofissional — ${nomeEquipePdf(terr)}</div></div>
         <div class="pdf-logos">${logosHtml}</div>
       </div>
-      <div class="pdf-unit">${terr}</div>
+      <div class="pdf-unit">${escHtml(terr)}</div>
       <div class="pdf-grid"></div>
       <div class="pdf-foot">Secretaria Municipal de Saúde de Caruaru - Coordenação de Promoção à Saúde</div>`;
     sandbox.appendChild(pageDiv);
@@ -2630,7 +2631,7 @@ function renderPainel(){
     const max = Math.max(...entries.map(e=>e[1]), 1);
     const rowsHtml = entries.map(([label,val])=>{
       const pct = Math.round(val/max*100);
-      return `<div class="bar-row"><div class="bar-label">${label}</div><div class="bar-track"><div class="bar-fill" style="width:${pct}%;background:${colorFn(label)}"></div></div><div class="bar-val">${val}</div></div>`;
+      return `<div class="bar-row"><div class="bar-label">${escHtml(label)}</div><div class="bar-track"><div class="bar-fill" style="width:${pct}%;background:${colorFn(label)}"></div></div><div class="bar-val">${val}</div></div>`;
     }).join('');
     return `<div class="panel-box"><h3>${title}</h3>${rowsHtml || '<div class="empty-note">Sem dados</div>'}</div>`;
   }
@@ -2656,11 +2657,11 @@ function renderPainel(){
         const pct = Math.round(18 + 52*v/maxCel);
         return `<td class="cel" style="background:color-mix(in srgb, var(--accent) ${pct}%, transparent)">${v}</td>`;
       }).join('');
-      return `<tr><td class="prof"><span class="nuc" style="background:${cor}"></span>${p}</td>${cels}<td class="tot">${totP}</td></tr>`;
+      return `<tr><td class="prof"><span class="nuc" style="background:${cor}"></span>${escHtml(p)}</td>${cels}<td class="tot">${totP}</td></tr>`;
     }).join('');
     matrizHtml = `<div class="panel-box wide"><h3>Turnos por profissional em cada território</h3>
       <div class="matriz-wrap"><table class="matriz">
-        <thead><tr><th class="prof">Profissional</th>${terrsMat.map(t=>`<th>${t}</th>`).join('')}<th class="tot">Total</th></tr></thead>
+        <thead><tr><th class="prof">Profissional</th>${terrsMat.map(t=>`<th>${escHtml(t)}</th>`).join('')}<th class="tot">Total</th></tr></thead>
         <tbody>${linhas}<tr class="totrow"><td class="prof">Total</td>${terrsMat.map(t=>`<td>${totCol[t]}</td>`).join('')}<td class="tot">${totGeral}</td></tr></tbody>
       </table></div>
       <div class="legend-row"><span>Cada número = turnos (manhã ou tarde) do profissional naquele território; várias atividades no mesmo turno contam 1. Registros "Equipe completa" não entram.</span></div>
@@ -2869,7 +2870,7 @@ function updateAutofill(){
     el.innerHTML = '⚠ Vai aparecer como "Equipe completa", sem nome de profissional. Se a atividade é só sua, escolha seu nome.';
     el.style.color = '#b45309'; el.style.fontWeight = '700';
   } else {
-    el.innerHTML = info ? `${info.nuc} · ${info.papel}` : '&nbsp;';
+    el.innerHTML = info ? `${escHtml(info.nuc)} · ${escHtml(info.papel)}` : '&nbsp;';
     el.style.color = ''; el.style.fontWeight = '';
   }
 }
@@ -3623,7 +3624,7 @@ function renderHistorico(){
     const tipo = TIPO_HIST[h.tipo] ? h.tipo : 'edicao';
     html += '<div class="hist-item '+tipo+'"><div class="hist-top"><span class="hist-badge">'+TIPO_HIST[tipo]+'</span>'
       + '<span>por <b>'+escHtml(h.autor||'(sem nome)')+'</b></span><span class="hist-quando">'+escHtml(fmtQuando(h.criadoEm))+'</span></div>';
-    if(tipo==='dia-apagado' || (tipo==='restauracao' && !a.turno)) html += '<div class="hist-reg">'+escHtml(fmtDataSimples(a.data))+(a.total ? ' · '+a.total+' atividade'+(a.total===1?'':'s') : '')+'</div>';
+    if(tipo==='dia-apagado' || (tipo==='restauracao' && !a.turno)) html += '<div class="hist-reg">'+escHtml(fmtDataSimples(a.data))+(a.total ? ' · '+escHtml(a.total)+' atividade'+(a.total===1?'':'s') : '')+'</div>';
     else if(tipo.indexOf('dia-')===0) html += '<div class="hist-reg">'+escHtml(fmtDataSimples(a.data))+' · '+escHtml((a.tipoDia==='facultativo'?'Ponto facultativo':'Feriado')+(a.nome?': '+a.nome:''))+'</div>';
     else if(a.data) html += '<div class="hist-reg">'+escHtml(rotuloRegistro(a))+'</div>';
     if((tipo==='edicao' || tipo.indexOf('dia-')===0) && (h.mudancas||[]).length){
@@ -3664,9 +3665,16 @@ function receberHistorico(snap){
 }
 
 let toastTimer = null;
+// Mensagem do aviso: só deixa passar <b></b> e entidades já escapadas; qualquer outra marcação vira texto.
+function toastSeguro(m){
+  return String(m)
+    .replace(/&(?!(?:amp|lt|gt|quot|#39|#x27);)/g,'&amp;')
+    .replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')
+    .replace(/&lt;(\/?)b&gt;/g,'<$1b>');
+}
 function showToast(msg, undoRow, onUndo, duracao){
   const toast = document.getElementById('toast');
-  toast.innerHTML = msg;
+  toast.innerHTML = toastSeguro(msg);
   if(undoRow){
     const btn = document.createElement('button');
     btn.textContent = 'Desfazer';
@@ -4071,7 +4079,7 @@ init();
     if(c==='auth/network-request-failed') return 'Sem conexão com a internet. Tente de novo.';
     if(c==='auth/user-disabled') return 'Esta conta foi desativada. Procure o administrador.';
     if(c==='auth/invalid-email') return 'O e-mail informado não é válido.';
-    if(c==='auth/weak-password') return 'A senha é fraca demais. Use pelo menos 8 caracteres.';
+    if(c==='auth/weak-password' || c==='auth/password-does-not-meet-requirements') return 'A senha é fraca demais. Use pelo menos 8 caracteres.';
     if(c==='auth/requires-recent-login') return 'Por segurança, saia e entre de novo para trocar a senha.';
     return 'Não foi possível concluir agora ('+(c||'erro')+'). Tente de novo.';
   }
