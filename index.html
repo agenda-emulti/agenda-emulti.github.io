@@ -340,6 +340,9 @@
 
   .addbtn{background:var(--accent);color:var(--accent-ink);border:none;border-radius:7px;padding:8px 14px;font-size:12px;font-weight:800;cursor:pointer;white-space:nowrap;}
   .addbtn:disabled{opacity:.5;cursor:not-allowed;}
+  .addbtn-sec{background:var(--surface,#fff);color:var(--ink,#222);border:1px solid var(--line,#ccc);}
+  .aus-tipos{display:flex;gap:14px;flex-wrap:wrap;}
+  .aus-tipos label{display:inline-flex;align-items:center;gap:6px;font-weight:600;cursor:pointer;}
   .pdfallbtn{background:none;color:var(--navy);border:1.5px solid var(--navy);border-radius:7px;padding:6.5px 13px;font-size:12px;font-weight:800;cursor:pointer;white-space:nowrap;display:flex;align-items:center;gap:5px;}
   .pdfallbtn:hover{background:var(--chip-bg);}
   .pdfallbtn:disabled{opacity:.55;cursor:wait;}
@@ -857,7 +860,7 @@ footer .credit{font-family:var(--font-mono);font-size:11px;}
 .pe-chk{font-size:12.5px;display:inline-flex;gap:5px;align-items:center;}
 @media (max-width:700px){ .ca-grid{grid-template-columns:1fr;} .pe-grid{grid-template-columns:1fr 1fr;} }
 /* perfil Visualizador: só consulta */
-body.leitor #addBtn,body.leitor .ativ-chip .edit,body.leitor .ativ-chip .rm,body.leitor .grp-acoes,body.leitor .ag-actions,body.leitor .fer-faixa button{display:none!important;}
+body.leitor #addBtn,body.leitor #ausBtn,body.leitor .ativ-chip .edit,body.leitor .ativ-chip .rm,body.leitor .grp-acoes,body.leitor .ag-actions,body.leitor .fer-faixa button{display:none!important;}
 
 footer .credit{margin-left:auto;}
 
@@ -886,7 +889,7 @@ body.leitor .fer-vazio{display:none;}
   .toolbar.so-abas .filtros-toggle{display:none;}
   .toolbar:not(.mob-aberto) #eqFiltroWrap,.toolbar:not(.mob-aberto) #terrFiltroWrap,.toolbar:not(.mob-aberto) #mesFiltroWrap,.toolbar:not(.mob-aberto) #semChips,.toolbar:not(.mob-aberto) #q,.toolbar:not(.mob-aberto) #clearBtn{display:none!important;}
   .toolbar.mob-aberto .filtros-toggle{background:var(--accent-soft,rgba(27,122,69,.1));border-color:var(--accent);}
-  .toolbar #pdfAllBtn,.toolbar #addBtn{flex:1 1 auto;justify-content:center;}
+  .toolbar #pdfAllBtn,.toolbar #addBtn,.toolbar #ausBtn{flex:1 1 auto;justify-content:center;}
   .toolbar .seg{-webkit-mask-image:linear-gradient(to right,#000 88%,transparent);mask-image:linear-gradient(to right,#000 88%,transparent);}
   .toolbar.so-abas .seg{-webkit-mask-image:none;mask-image:none;}
 }
@@ -1266,7 +1269,14 @@ body.leitor .fer-vazio{display:none;}
       doc: function(id){ return docRef(col, id || (col === 'historico' ? histId({}) : fs.collection(col).doc().id)); }
     };
   }
-  var mockDb = { collection: function(col){ return collRef(col); }, doc: function(path){ var p = String(path).split('/'); return docRef(p[0], p[1]); } };
+  // grava vários documentos de uma vez (tudo ou nada); até 400 por chamada
+  function criarVarios(col, lista){
+    if(bloq()) return negar();
+    var b = fs.batch();
+    for(var i = 0; i < lista.length; i++){ var d = prep(col, lista[i]); if(!d) return Promise.reject(new Error('equipe indefinida')); b.set(fs.collection(col).doc(), d); }
+    return b.commit();
+  }
+  var mockDb = { criarVarios: criarVarios, collection: function(col){ return collRef(col); }, doc: function(path){ var p = String(path).split('/'); return docRef(p[0], p[1]); } };
   window.firebase = { initializeApp: function(){}, firestore: function(){ return mockDb; } };
 
   // ---------- consultas pontuais usadas na aba Equipes (cascatas) ----------
@@ -1380,6 +1390,7 @@ body.leitor .fer-vazio{display:none;}
   <button class="filtros-toggle" id="filtrosToggle" type="button" aria-expanded="false"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M2 4h12M4.5 8h7M7 12h2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg><span>Filtros</span></button>
   <button class="clearbtn" id="clearBtn">Limpar filtros</button>
   <button class="pdfallbtn" id="pdfAllBtn" type="button" title="Gerar PDF da agenda, com opção de filtrar por unidade e profissional"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M4 1.5h5.5L12.5 4.5V14a.5.5 0 0 1-.5.5H4a.5.5 0 0 1-.5-.5V2a.5.5 0 0 1 .5-.5Z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><path d="M9.5 1.5V4a.5.5 0 0 0 .5.5h2.5" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><path d="M5.5 8.2h5M5.5 10.6h3.2" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>Gerar PDF</button>
+  <button class="addbtn addbtn-sec" id="ausBtn" type="button" disabled title="Registrar férias, rodízio externo ou folga de um período inteiro">Registrar ausência</button>
   <button class="addbtn" id="addBtn" disabled>+ Novo registro</button>
 </div>
 
@@ -1429,6 +1440,39 @@ body.leitor .fer-vazio{display:none;}
     <div class="modal-actions">
       <button class="btn-secondary" id="modalCancel">Cancelar</button>
       <button class="btn-primary" id="modalSave">Salvar registro</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-bg" id="modalAusBg">
+  <div class="modal">
+    <h2>Registrar ausência</h2>
+    <div class="sub">Férias, rodízio externo ou folga de um profissional, de uma data até outra. O sistema lança todos os dias do período, sem você precisar repetir dia por dia.</div>
+    <div class="field"><label>Tipo</label>
+      <div class="aus-tipos" id="aus_tipos">
+        <label><input type="radio" name="aus_tipo" value="Férias" checked> Férias</label>
+        <label><input type="radio" name="aus_tipo" value="Rodízio externo"> Rodízio externo</label>
+        <label><input type="radio" name="aus_tipo" value="Folga"> Folga</label>
+      </div>
+    </div>
+    <div class="field"><label>Profissional</label><select id="aus_prof"></select></div>
+    <div class="field"><label>Território / UBS</label><select id="aus_terr"></select>
+      <div class="autofill">O lançamento aparece nesse território na agenda.</div>
+    </div>
+    <div class="field"><label>De</label><input id="aus_ini" type="date"></div>
+    <div class="field"><label>Até</label><input id="aus_fim" type="date"></div>
+    <div class="field"><label>Turnos</label>
+      <div>
+        <label style="display:inline-flex;align-items:center;gap:6px;margin-right:14px;font-weight:400;"><input type="checkbox" id="aus_manha" checked> Manhã</label>
+        <label style="display:inline-flex;align-items:center;gap:6px;font-weight:400;"><input type="checkbox" id="aus_tarde" checked> Tarde</label>
+      </div>
+      <div class="autofill">Sábados, domingos, feriados e pontos facultativos ficam de fora sempre.</div>
+    </div>
+    <div class="field"><label>Observação (opcional)</label><input id="aus_obs" type="text" placeholder="Detalhe curto, se precisar"></div>
+    <div class="autofill" id="aus_resumo" style="margin:6px 0 2px;font-weight:700;"></div>
+    <div class="modal-actions">
+      <button class="btn-secondary" id="ausCancel" type="button">Cancelar</button>
+      <button class="btn-primary" id="ausSave" type="button">Salvar ausência</button>
     </div>
   </div>
 </div>
@@ -1612,7 +1656,7 @@ const PROFISSIONAIS = [
 ];
 const NUCLEO_COLOR = {"Fisioterapia":"#2a78d6","Psicologia":"#eb6834","Serviço Social":"#1baf7a","Nutrição":"#eda100","Sanitarista":"#e87ba4","Biomedicina":"#008300","Educação Física":"#4a3aa7","Farmácia":"#e34948"};
 const NUCLEO_TITULO = {"Fisioterapia":"Fisioterapeuta","Psicologia":"Psicólogo(a)","Serviço Social":"Assistente Social","Nutrição":"Nutricionista","Sanitarista":"Sanitarista","Biomedicina":"Biomédico(a)","Educação Física":"Profissional de Educação Física","Farmácia":"Farmacêutico(a)"};
-const ATIVIDADES = ["Atendimento individual","Atendimento compartilhado","Visita domiciliar","Grupo de atividade física","Grupo de autocuidado","PICS","Reuniões","Educação permanente","PSE","Matriciamento","Curso / capacitação","Atividade institucional","Planejamento familiar","Tutoria","Reunião Geral eMulti","Reunião com a Estratégia de Saúde da Família","Feriado","Facultativo ponto","Folga","Atestado médico","Outra (especificar)"];
+const ATIVIDADES = ["Atendimento individual","Atendimento compartilhado","Visita domiciliar","Grupo de atividade física","Grupo de autocuidado","PICS","Reuniões","Educação permanente","PSE","Matriciamento","Curso / capacitação","Atividade institucional","Planejamento familiar","Tutoria","Reunião Geral eMulti","Reunião com a Estratégia de Saúde da Família","Feriado","Facultativo ponto","Folga","Férias","Rodízio externo","Atestado médico","Outra (especificar)"];
 
 const PROF_LOOKUP = {};
 PROFISSIONAIS.forEach(([nome,nuc,papel]) => PROF_LOOKUP[nome] = {nuc,papel});
@@ -1839,6 +1883,7 @@ function editRegistro(id){
   document.getElementById('f_obs').value = r.obs || '';
   document.getElementById('f_vagas').value = (r.vagas==null ? '' : r.vagas);
   setModalMode();
+  fAtiv.querySelectorAll('label[data-aus]').forEach(l => { l.style.display = (l.textContent.trim() === r.atividade) ? '' : 'none'; });
   modalBg.classList.add('open');
   verificarFeriadoForm();
   verificarEquipeCompleta();
@@ -2837,6 +2882,7 @@ ATIVIDADES.forEach(a=>{
   const label = document.createElement('label');
   const cb = document.createElement('input'); cb.type='checkbox'; cb.value=a;
   label.appendChild(cb); label.appendChild(document.createTextNode(a));
+  if(a === 'Férias' || a === 'Rodízio externo'){ label.dataset.aus = '1'; label.style.display = 'none'; }
   fAtiv.appendChild(label);
   // ao editar um registro existente só vale uma atividade (evita criar registros extras)
   cb.addEventListener('change', () => {
@@ -2905,12 +2951,108 @@ document.getElementById('addBtn').onclick = () => {
   fAtiv.querySelectorAll('input[type="checkbox"]').forEach(cb=>cb.checked=false);
   { const ot = document.getElementById('f_outra_txt'); if(ot){ ot.style.display='none'; ot.value=''; } }
   if(!fData.value) fData.value = todayISO();
+  fAtiv.querySelectorAll('label[data-aus]').forEach(l => { l.style.display = 'none'; });
   updateAutofill();
   setModalMode();
   modalBg.classList.add('open');
   verificarFeriadoForm();
   verificarEquipeCompleta();
 };
+
+// ---------- registrar ausência (férias, rodízio externo, folga) ----------
+const LIMITE_AUSENCIA = 400; // máximo de lançamentos criados de uma vez
+(function(){
+  const bg = document.getElementById('modalAusBg'), ausBtn = document.getElementById('ausBtn'), addBtnEl = document.getElementById('addBtn');
+  const selProf = document.getElementById('aus_prof'), selTerr = document.getElementById('aus_terr');
+  const iIni = document.getElementById('aus_ini'), iFim = document.getElementById('aus_fim');
+  const cMan = document.getElementById('aus_manha'), cTar = document.getElementById('aus_tarde');
+  const resumo = document.getElementById('aus_resumo'), btnSave = document.getElementById('ausSave');
+  const tipo = () => (document.querySelector('input[name="aus_tipo"]:checked') || {}).value || 'Férias';
+  // o botão segue o estado do "+ Novo registro" (some para quem só consulta e na aba Histórico)
+  function sincBotao(){ ausBtn.disabled = addBtnEl.disabled; ausBtn.style.display = addBtnEl.style.display; }
+  new MutationObserver(sincBotao).observe(addBtnEl, { attributes: true, attributeFilter: ['style','disabled'] });
+  sincBotao();
+  const pad = n => String(n).padStart(2,'0');
+  const isoDe = d => d.getFullYear() + '-' + pad(d.getMonth()+1) + '-' + pad(d.getDate());
+  const br = i => i.slice(8) + '/' + i.slice(5,7) + '/' + i.slice(0,4);
+  function calc(){
+    const ini = iIni.value, fim = iFim.value, prof = selProf.value, t = tipo();
+    const r = { ini, fim, prof, t, turnos: [], datas: [], fds: 0, fer: 0, ja: 0, erro: '' };
+    if(cMan.checked) r.turnos.push('Manhã');
+    if(cTar.checked) r.turnos.push('Tarde');
+    if(!ini || !fim){ r.erro = 'Escolha a data inicial e a data final.'; return r; }
+    if(fim < ini){ r.erro = 'A data final não pode ser antes da data inicial.'; return r; }
+    const d = new Date(ini + 'T12:00:00'), lim = new Date(ini + 'T12:00:00'); lim.setDate(lim.getDate() + 370);
+    for(let g = 0; g < 400; g++){
+      const i = isoDe(d);
+      if(i > fim) break;
+      if(d > lim){ r.erro = 'Período longo demais (máximo de cerca de 1 ano).'; return r; }
+      const dow = d.getDay();
+      if(dow === 0 || dow === 6) r.fds++;
+      else if(infoDia(i)) r.fer++;
+      else r.datas.push(i);
+      d.setDate(d.getDate() + 1);
+    }
+    // não duplica o que já está lançado (dentro do que está carregado na tela)
+    const ja = new Set(ROWS.filter(x => x.profissional === prof && x.atividade === t).map(x => x.data + '|' + x.turno));
+    r.lista = [];
+    r.datas.forEach(dia => r.turnos.forEach(tn => { if(ja.has(dia + '|' + tn)) r.ja++; else r.lista.push({ data: dia, turno: tn }); }));
+    return r;
+  }
+  function atualizar(){
+    const r = calc();
+    resumo.style.color = '';
+    if(r.erro){ resumo.textContent = r.erro; resumo.style.color = (iIni.value && iFim.value) ? '#c0392b' : ''; if(!iIni.value || !iFim.value) resumo.textContent = ''; btnSave.disabled = true; return; }
+    if(!r.turnos.length){ resumo.textContent = 'Marque ao menos um turno (manhã ou tarde).'; btnSave.disabled = true; return; }
+    if(!r.datas.length){ resumo.textContent = 'Nenhum dia útil nesse período (fins de semana e feriados ficam de fora).'; btnSave.disabled = true; return; }
+    const ign = [r.fds ? r.fds + ' dia(s) de fim de semana' : '', r.fer ? r.fer + ' feriado(s)/facultativo(s)' : '', r.ja ? r.ja + ' já lançado(s) na tela' : ''].filter(Boolean).join(', ');
+    resumo.textContent = r.t + ' de ' + br(r.ini) + ' a ' + br(r.fim) + ': ' + r.datas.length + ' dia(s) × ' + r.turnos.length + ' turno(s) = ' + r.lista.length + ' lançamento(s) novo(s)' + (ign ? ' (fora: ' + ign + ')' : '') + '.';
+    if(r.lista.length > LIMITE_AUSENCIA){ resumo.textContent += ' Máximo de ' + LIMITE_AUSENCIA + ' por vez: divida em períodos menores.'; resumo.style.color = '#c0392b'; btnSave.disabled = true; return; }
+    btnSave.disabled = r.lista.length === 0;
+  }
+  ['change','input'].forEach(ev => [iIni, iFim, cMan, cTar, selProf].forEach(el => el.addEventListener(ev, atualizar)));
+  document.querySelectorAll('input[name="aus_tipo"]').forEach(el => el.addEventListener('change', atualizar));
+  function abrir(){
+    if(!dbRef){ showToast('Sem conexão com o banco agora, tente novamente em instantes.'); return; }
+    // profissionais e territórios vêm das mesmas listas do formulário de registro
+    selProf.innerHTML = '<option value="">Escolha o profissional…</option>';
+    [...fProf.options].filter(o => o.value && o.value !== '__vazio__').forEach(o => { const n = document.createElement('option'); n.value = o.value; n.textContent = o.textContent; selProf.appendChild(n); });
+    selTerr.innerHTML = '';
+    [...fTerr.options].filter(o => o.value).forEach(o => { const n = document.createElement('option'); n.value = o.value; n.textContent = o.textContent; selTerr.appendChild(n); });
+    document.querySelector('input[name="aus_tipo"][value="Férias"]').checked = true;
+    iIni.value = ''; iFim.value = ''; cMan.checked = true; cTar.checked = true;
+    document.getElementById('aus_obs').value = '';
+    bg.classList.add('open'); atualizar();
+    if(window.__ausPreencher) window.__ausPreencher();
+    atualizar();
+  }
+  ausBtn.onclick = abrir;
+  document.getElementById('ausCancel').onclick = () => bg.classList.remove('open');
+  bg.addEventListener('click', e => { if(e.target === bg) bg.classList.remove('open'); });
+  btnSave.onclick = async () => {
+    const r = calc();
+    if(!r.prof){ showToast('Escolha o profissional.'); selProf.focus(); return; }
+    if(!selTerr.value){ showToast('Escolha o território.'); return; }
+    if(r.erro){ showToast(r.erro); return; }
+    if(!r.turnos.length){ showToast('Marque ao menos um turno (manhã ou tarde).'); return; }
+    if(!r.lista.length){ showToast('Nada novo para lançar nesse período.'); return; }
+    if(r.lista.length > LIMITE_AUSENCIA){ showToast('Muitos lançamentos de uma vez (máximo ' + LIMITE_AUSENCIA + '). Divida em períodos menores.'); return; }
+    if(!dbRef){ showToast('Sem conexão com o banco agora, tente novamente em instantes.'); return; }
+    const obs = document.getElementById('aus_obs').value.trim(), agora = new Date().toISOString();
+    btnSave.disabled = true; btnSave.textContent = 'Salvando…';
+    try{
+      await dbRef.criarVarios('registros', r.lista.map(x => ({ data: x.data, turno: x.turno, territorio: selTerr.value, profissional: r.prof, atividade: r.t, obs, criadoEm: agora })));
+      bg.classList.remove('open');
+      state.ym = ymOf(r.ini); state.week = mondayOf(r.ini);
+      render();
+      showToast(escHtml(r.t) + ': ' + r.lista.length + ' lançamento(s) salvo(s) para ' + escHtml(r.prof) + ' (' + r.datas.length + ' dia(s)).');
+    }catch(e){
+      showToast('Não foi possível salvar. Nada foi lançado, tente de novo em instantes.');
+    }finally{
+      btnSave.textContent = 'Salvar ausência'; btnSave.disabled = false; atualizar();
+    }
+  };
+})();
 
 // ---------- modal "novo agendamento" ----------
 const modalAgBg = document.getElementById('modalAgBg');
@@ -2935,7 +3077,7 @@ agCpf.addEventListener('input', ()=>{ agCpf.value = maskCpf(agCpf.value); });
 agTel.addEventListener('input', ()=>{ agTel.value = maskTelefone(agTel.value); });
 
 // Dias em que o profissional informou (na agenda) que estará no território, com as vagas de cada um.
-const ATIV_SEM_PRESENCA = ['Folga','Atestado médico','Feriado','Facultativo ponto'];
+const ATIV_SEM_PRESENCA = ['Folga','Férias','Rodízio externo','Atestado médico','Feriado','Facultativo ponto'];
 function diasDisponiveisAg(terr, prof){
   const hoje = todayISO();
   const porDia = {};
@@ -4583,7 +4725,7 @@ init();
   };
 
   // ---------- painel: presença por turno (preceptor x residente) ----------
-  var SEM_PRESENCA = ['Reunião Geral eMulti','Folga','Atestado médico','Feriado','Facultativo ponto'];
+  var SEM_PRESENCA = ['Reunião Geral eMulti','Folga','Férias','Rodízio externo','Atestado médico','Feriado','Facultativo ponto'];
   var ppAberto = false;
   var NOMEDIA = {Seg:'Segunda',Ter:'Terça',Qua:'Quarta',Qui:'Quinta',Sex:'Sexta'};
   function ppCalc(){
@@ -4786,6 +4928,16 @@ init();
     return ehDenso(rowsMes) ? montarDenso(terr,rowsMes,logosHtml,sandbox) : __pdfOrig(terr,rowsMes,logosHtml,sandbox);
   };
   function ultimoTerr(me){ var l=ROWS.filter(function(r){return r.profissional===me;}).sort(function(a,b){ return a.data<b.data?1:(a.data>b.data?-1:0); })[0]; return l?l.territorio:''; }
+  // "Registrar ausência": território sugerido a partir do profissional escolhido (editável)
+  function ausTerr(nome){
+    var t = soTerr(nome)[0] || ultimoTerr(nome), sel = $('aus_terr');
+    if(t && [].some.call(sel.options, function(o){ return o.value === t; })) sel.value = t;
+  }
+  $('aus_prof').addEventListener('change', function(){ if(this.value) ausTerr(this.value); });
+  window.__ausPreencher = function(){
+    var mp = meuProf(), sel = $('aus_prof');
+    if(mp && [].some.call(sel.options, function(o){ return o.value === mp; })){ sel.value = mp; ausTerr(mp); }
+  };
   function lancar(iso,turno){
     $('addBtn').onclick();
     $('f_data').value=iso; $('f_turno').value=turno;
