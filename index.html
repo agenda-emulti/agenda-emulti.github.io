@@ -131,6 +131,8 @@
   .chip.active{background:var(--navy);color:var(--navy-ink);border-color:var(--navy);}
   .filtro-mes{display:flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--surface2);
     border-radius:7px;padding:0 9px;height:32px;flex-shrink:0;color:var(--muted);}
+  .filtro-chip{font:inherit;font-size:12px;font-weight:700;cursor:pointer;}
+  .filtro-chip[aria-pressed="true"]{background:var(--navy);color:var(--navy-ink);border-color:var(--navy);}
   .filtro-mes select{border:none;background:none;color:var(--ink);font-size:12px;font-weight:700;font-family:inherit;cursor:pointer;}
   .filtro-mes select:focus{outline:none;}
   input#q{border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:7px;padding:7px 10px;font-size:12px;min-width:180px;}
@@ -923,7 +925,7 @@ body.leitor .fer-vazio{display:none;}
   .toolbar .filtros-toggle{margin:0!important;order:-1;}
   .toolbar .seg{order:-2;}
   .toolbar.so-abas .filtros-toggle{display:none;}
-  .toolbar:not(.mob-aberto) #eqFiltroWrap,.toolbar:not(.mob-aberto) #terrFiltroWrap,.toolbar:not(.mob-aberto) #mesFiltroWrap,.toolbar:not(.mob-aberto) #semChips,.toolbar:not(.mob-aberto) #q,.toolbar:not(.mob-aberto) #clearBtn{display:none!important;}
+  .toolbar:not(.mob-aberto) #eqFiltroWrap,.toolbar:not(.mob-aberto) #terrFiltroWrap,.toolbar:not(.mob-aberto) #mesFiltroWrap,.toolbar:not(.mob-aberto) #semChips,.toolbar:not(.mob-aberto) #ausFiltroBtn,.toolbar:not(.mob-aberto) #q,.toolbar:not(.mob-aberto) #clearBtn{display:none!important;}
   .toolbar.mob-aberto .filtros-toggle{background:var(--accent-soft,rgba(27,122,69,.1));border-color:var(--accent);}
   .toolbar #pdfAllBtn,.toolbar #addBtn,.toolbar #ausBtn{flex:1 1 auto;justify-content:center;}
   .toolbar .seg{-webkit-mask-image:linear-gradient(to right,#000 88%,transparent);mask-image:linear-gradient(to right,#000 88%,transparent);}
@@ -1452,6 +1454,7 @@ body.leitor .fer-vazio{display:none;}
     <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M2 4h12M2 8h12M2 12h12" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
     <select id="semFiltro" aria-label="Filtrar por semana"></select>
   </div>
+  <button class="filtro-mes filtro-chip" id="ausFiltroBtn" type="button" aria-pressed="false" title="Mostrar só quem está de folga, férias, rodízio externo ou atestado"><svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="8" cy="5.2" r="2.4" stroke="currentColor" stroke-width="1.3"/><path d="M3.2 13.5c.4-2.4 2.3-3.9 4.8-3.9s4.4 1.5 4.8 3.9" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><path d="M2 2l12 12" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg><span id="ausFiltroTxt">Só ausentes</span></button>
   <input id="q" type="text" placeholder="Buscar profissional, núcleo ou atividade…">
   <span class="spacer"></span>
   <button class="filtros-toggle" id="filtrosToggle" type="button" aria-expanded="false"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M2 4h12M4.5 8h7M7 12h2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg><span>Filtros</span></button>
@@ -1784,7 +1787,7 @@ function weekLabel(monISO){ const mon=new Date(monISO+'T00:00:00'); const fri=ne
   const f=(d)=>pad2(d.getDate())+'/'+pad2(d.getMonth()+1); return f(mon)+' a '+f(fri); }
 
 // ---------- estado ----------
-let state = { tab:'lista', ym: ymOf(todayISO()), week: mondayOf(todayISO()), q:'', suspeitos:false };
+let state = { tab:'lista', ym: ymOf(todayISO()), week: mondayOf(todayISO()), q:'', suspeitos:false, ausentes:false };
 let ROWS = [];        // registros vindos do banco: {id, data, turno, territorio, profissional, atividade, obs, criadoEm}
 let AGENDAMENTOS = []; // agendamentos de demanda de paciente: {id, data, horario, nome, nascimento, cpf, telefone, demanda, unidade, acs, profissional, criadoEm}
 let agendamentosError = null;
@@ -1810,7 +1813,7 @@ document.getElementById('q').addEventListener('input', e=>{ state.q = e.target.v
 let IDLE_RESET_MS = 10 * 60 * 1000;
 let ultimaAtividade = Date.now();
 function resetarFiltrosPadrao(){
-  state.tab = 'lista'; state.ym = ymOf(todayISO()); state.week = mondayOf(todayISO()); state.q = ''; state.suspeitos = false;
+  state.tab = 'lista'; state.ym = ymOf(todayISO()); state.week = mondayOf(todayISO()); state.q = ''; state.suspeitos = false; state.ausentes = false;
   document.getElementById('q').value = '';
   render();
 }
@@ -1825,7 +1828,7 @@ function verificarInatividade(){
 setInterval(verificarInatividade, 30000);
 document.addEventListener('visibilitychange', ()=>{ if(!document.hidden) verificarInatividade(); });
 document.getElementById('clearBtn').addEventListener('click', ()=>{
-  state.week=null; state.q=''; state.suspeitos=false; document.getElementById('q').value=''; render();
+  state.week=null; state.q=''; state.suspeitos=false; state.ausentes=false; document.getElementById('q').value=''; render();
 });
 
 function passaBuscaRegistro(r){
@@ -1836,6 +1839,11 @@ function passaBuscaRegistro(r){
 }
 // "Equipe completa" lançada em atividade que normalmente tem dono (atendimento, visita, grupos...): provável nome esquecido
 function ehEquipeSuspeita(r){ return !r.profissional && !ATIV_EQUIPE_OK.includes(r.atividade); }
+function barraAusentesHtml(){
+  if(!state.ausentes) return '';
+  const total = ROWS.filter(r => ymOf(r.data)===state.ym && ehAusencia(r)).length;
+  return `<div class="fer-faixa" style="background:rgba(141,148,156,.14);border-color:rgba(141,148,156,.55)"><span class="t">Mostrando só ausências de ${monthLabel(state.ym)} (${total} lançamento${total===1?'':'s'}).</span><button type="button" class="ausentes-btn">Voltar para todos os registros</button></div>`;
+}
 function barraSuspeitosHtml(){
   const total = ROWS.filter(r => ymOf(r.data)===state.ym && ehEquipeSuspeita(r)).length;
   if(state.suspeitos){
@@ -1861,12 +1869,13 @@ function filteredRows(comAus){
     if(ymOf(r.data) !== state.ym) return false;
     if(state.week && mondayOf(r.data) !== state.week) return false;
     if(state.suspeitos && !ehEquipeSuspeita(r)) return false;
+    if(state.ausentes && !ehAusencia(r)) return false;
     return passaBuscaRegistro(r);
   });
 }
 // como o calendário mostra o mês inteiro (todos os dias), ele ignora o filtro de semana
 function filteredRowsMesInteiro(comAus){
-  return ROWS.filter(r => (comAus || !ausForaDoFiltro(r)) && ymOf(r.data) === state.ym && passaBuscaRegistro(r));
+  return ROWS.filter(r => (comAus || !ausForaDoFiltro(r)) && ymOf(r.data) === state.ym && (!state.ausentes || ehAusencia(r)) && passaBuscaRegistro(r));
 }
 
 function filteredAgendamentos(){
@@ -1893,6 +1902,12 @@ function render(){
   document.getElementById('tab-historico').classList.toggle('active', ehHistorico);
   document.getElementById('mesFiltroWrap').style.display = (ehAgendamentos || ehCalendario || ehHistorico) ? 'none' : '';
   document.getElementById('semChips').style.display = (ehAgendamentos || ehCalendario || ehHistorico) ? 'none' : '';
+  { const ab = document.getElementById('ausFiltroBtn');
+    ab.style.display = (state.tab==='lista' || state.tab==='calendario') ? '' : 'none';
+    ab.setAttribute('aria-pressed', state.ausentes ? 'true' : 'false');
+    const nAus = ROWS.filter(r => ymOf(r.data)===state.ym && ehAusencia(r)).length;
+    document.getElementById('ausFiltroTxt').textContent = 'Só ausentes' + (nAus ? ' (' + nAus + ')' : '');
+    ab.onclick = () => { state.ausentes = !state.ausentes; if(state.ausentes) state.week = null; render(); }; }
   document.getElementById('q').placeholder = ehAgendamentos ? 'Buscar por nome, CPF, telefone ou demanda…' : (ehHistorico ? 'Buscar por quem alterou, justificativa, território…' : 'Buscar profissional, núcleo ou atividade…');
   document.getElementById('addBtn').textContent = ehAgendamentos ? '+ Novo agendamento' : '+ Novo registro';
   document.getElementById('addBtn').style.display = ehHistorico ? 'none' : '';
@@ -2009,15 +2024,16 @@ function editRegistro(id){
 function renderAgenda(){
   const rows = filteredRows(true);
   const target = document.getElementById('tab-agenda');
-  const faixa = faixaFeriadosHtml() + barraSuspeitosHtml();
+  const faixa = faixaFeriadosHtml() + barraSuspeitosHtml() + barraAusentesHtml();
   const ligarFaixa = () => {
     const b = target.querySelector('.marcar-dia-btn'); if(b) b.onclick = () => abrirMarcarDia('');
+    const ab = target.querySelector('.ausentes-btn'); if(ab) ab.onclick = () => { state.ausentes = false; render(); };
     const sb = target.querySelector('.suspeitos-btn'); if(sb) sb.onclick = () => { state.suspeitos = !state.suspeitos; if(state.suspeitos) state.week = null; render(); };
   };
   if(rows.length===0){
     target.innerHTML = faixa + `<div class="empty-hero">
-      <div class="big">${state.suspeitos ? 'Nenhum registro suspeito neste mês' : 'Nenhum registro nessa semana ainda'}</div>
-      <div class="small">${state.suspeitos ? 'Todas as atividades de "Equipe completa" deste mês são coletivas.' : 'Use "+ Novo registro" para lançar o primeiro turno.'}</div>
+      <div class="big">${state.ausentes ? 'Ninguém ausente neste período' : (state.suspeitos ? 'Nenhum registro suspeito neste mês' : 'Nenhum registro nessa semana ainda')}</div>
+      <div class="small">${state.ausentes ? 'Não há folga, férias, rodízio externo ou atestado lançados. Escolha "Todas as semanas" para ver o mês inteiro.' : (state.suspeitos ? 'Todas as atividades de "Equipe completa" deste mês são coletivas.' : 'Use "+ Novo registro" para lançar o primeiro turno.')}</div>
     </div>`;
     ligarFaixa();
     return;
@@ -3457,7 +3473,7 @@ document.getElementById('modalSave').onclick = async () => {
         criadoEm: new Date().toISOString()
       }, (idx===0 && vagas!=='') ? { vagas } : {}))));
       modalBg.classList.remove('open');
-      state.ym = ymOf(data); state.week = mondayOf(data);
+      state.ym = ymOf(data); state.week = mondayOf(data); state.ausentes = false;
       document.getElementById('f_obs').value = '';
       fAtiv.querySelectorAll('input[type="checkbox"]').forEach(cb=>cb.checked=false);
       if(outraTxtSave){ outraTxtSave.style.display='none'; outraTxtSave.value=''; }
@@ -4910,7 +4926,7 @@ init();
   }
   function irParaTurno(terr,data,turno){
     prepararFiltros(terr);
-    state.tab='lista'; state.ym=ymOf(data); state.week=mondayOf(data); state.q=''; state.suspeitos=false; $('q').value='';
+    state.tab='lista'; state.ym=ymOf(data); state.week=mondayOf(data); state.q=''; state.suspeitos=false; state.ausentes=false; $('q').value='';
     render();
     setTimeout(function(){
       var card=achaCard(terr); if(!card) return;
@@ -4921,7 +4937,7 @@ init();
   }
   function irParaTerritorio(terr){
     prepararFiltros(terr);
-    state.tab='lista'; state.suspeitos=false; render();
+    state.tab='lista'; state.suspeitos=false; state.ausentes=false; render();
     setTimeout(function(){ piscar(achaCard(terr)); },80);
   }
   var _renderPainel = renderPainel;
